@@ -20,129 +20,123 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.generation.blogpessoal.model.Postagem;
 import com.generation.blogpessoal.repository.PostagemRepository;
+import com.generation.blogpessoal.repository.TemaRepository;
 
 import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/postagens")
-@CrossOrigin(origins = "*", allowedHeaders = "*") // Tem que configurar o cross origins pois senão não irá funcionar na
-													// nuvem, somente local
+@CrossOrigin(origins = "*", allowedHeaders = "*")
+// Libera requisições de qualquer origem.
+// Isso ajuda no funcionamento da API quando o front estiver em outro domínio ou na nuvem.
 public class PostagemController {
 
-	// injeta o metodo postagem
+	// Injeta o repositório responsável pelas operações da entidade Postagem
 	@Autowired
 	private PostagemRepository postagemRepository;
 
-	@GetMapping
-	public ResponseEntity<List<Postagem>> getdAll() {
-		return ResponseEntity.ok(postagemRepository.findAll());
+	// Injeta o repositório de Tema para validar se o tema informado existe
+	@Autowired
+	private TemaRepository temaRepository;
 
-		// Faz o SELECT * FROM tb_postagens;
+	@GetMapping
+	public ResponseEntity<List<Postagem>> getAll() {
+
+		// Retorna todas as postagens cadastradas no banco
+		// Equivalente SQL: SELECT * FROM tb_postagens;
+		return ResponseEntity.ok(postagemRepository.findAll());
 	}
 
-	// --------------------------------------------------------------------------------------------
-	// Mapeia requisições HTTP GET para a rota /{id},
-	// onde {id} é um parâmetro de caminho passado na URL
 	@GetMapping("/{id}")
-
-	// Define um método que retorna uma ResponseEntity contendo uma Postagem.
-	// @PathVariable indica que o valor de 'id' vem da parte variável da URL.
 	public ResponseEntity<Postagem> getById(@PathVariable Long id) {
 
-		// Chama o repositório para buscar uma Postagem pelo id.
-		// findById(id) retorna um Optional<Postagem>.
+		// Busca uma postagem pelo id informado na URL
+		// @PathVariable indica que o valor vem do caminho da requisição
 		return postagemRepository.findById(id)
 
-				// Se o Optional tiver valor (postagem encontrada),
-				// o map transforma esse valor em uma resposta HTTP 200 OK com a postagem no
-				// corpo.
+				// Se encontrar a postagem, retorna 200 OK com o objeto no corpo
 				.map(resposta -> ResponseEntity.ok(resposta))
 
-				// Se o Optional estiver vazio (não encontrou a postagem),
-				// orElse retorna uma resposta HTTP 404 Not Found, sem corpo.
+				// Se não encontrar, retorna 404 Not Found
 				.orElse(ResponseEntity.notFound().build());
 
-		// SELECT * FROM tb_postagens WHERE id = ?
-		// ------------------------------------------------------------------------------------------
+		// Equivalente SQL: SELECT * FROM tb_postagens WHERE id = ?;
 	}
-	// Consulta igual a de cima, porem procurando o titulo
 
 	@GetMapping("/titulo/{titulo}")
 	public ResponseEntity<List<Postagem>> getAllByTitulo(@PathVariable String titulo) {
-		return ResponseEntity.ok(postagemRepository.findAllByTituloContainingIgnoreCase(titulo));
-		// SELECT * FROM tb_postagens WHERE titulo LIKE "%?%";
 
+		// Busca todas as postagens cujo título contenha o texto informado,
+		// sem diferenciar letras maiúsculas e minúsculas
+		return ResponseEntity.ok(postagemRepository.findAllByTituloContainingIgnoreCase(titulo));
+
+		// Equivalente SQL: SELECT * FROM tb_postagens WHERE titulo LIKE "%?%";
 	}
 
-	// ----------------------------------------------------------------------------------------------------------
-	// Define que este método responde a requisições HTTP do tipo POST
 	@PostMapping
-
-	// Método responsável por receber uma nova postagem no corpo da requisição
-	// @Valid valida os dados da postagem conforme as regras definidas na entidade
-	// @RequestBody indica que os dados virão no corpo da requisição em formato JSON
 	public ResponseEntity<Postagem> post(@Valid @RequestBody Postagem postagem) {
 
-		// Retorna uma resposta HTTP com status 201 CREATED,
-		// indicando que um novo recurso foi criado com sucesso
-		return ResponseEntity.status(HttpStatus.CREATED)
+		// @RequestBody indica que os dados da postagem virão no corpo da requisição em
+		// JSON
+		// @Valid ativa as validações definidas na entidade antes de salvar
 
-				// Define no corpo da resposta o objeto salvo no banco de dados
-				// postagemRepository.save(postagem) salva a postagem e retorna o objeto
-				// persistido
-				.body(postagemRepository.save(postagem));
+		// Verifica se o tema associado à postagem existe no banco
+		if (temaRepository.existsById(postagem.getTema().getId())) {
 
-		// analogia do código no SQL = INSERT INTO tb_postagens(titulo, texto) VALUES
-		// (?,?);
+			// Garante que a operação será tratada como cadastro de uma nova postagem
+			// O id será gerado automaticamente pelo banco
+			postagem.setId(null);
 
+			// Salva a nova postagem e retorna 201 CREATED
+			return ResponseEntity.status(HttpStatus.CREATED).body(postagemRepository.save(postagem));
+
+			// Equivalente SQL:
+			// INSERT INTO tb_postagens(titulo, texto, tema_id) VALUES (?, ?, ?);
+		}
+
+		// Se o tema informado não existir, retorna erro 400 Bad Request
+		throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O Tema não existe!", null);
 	}
 
-	// -----------------------------------------------------------------------------------------------------------
-	// Indica que este método irá tratar requisições HTTP do tipo PUT
 	@PutMapping
-
-	// Método responsável por atualizar uma postagem
-	// @Valid valida os dados recebidos antes da atualização
-	// @RequestBody indica que a postagem vem no corpo da requisição em JSON
 	public ResponseEntity<Postagem> put(@Valid @RequestBody Postagem postagem) {
 
-		// Verifica se já existe uma postagem com o mesmo ID no banco
-		if (postagemRepository.existsById(postagem.getId()))
+		// Atualiza uma postagem já existente
+		// Primeiro verifica se a postagem existe
+		if (postagemRepository.existsById(postagem.getId())) {
 
-			// Se existir, salva os novos dados e retorna status 200 OK com a postagem
-			// atualizada
-			return ResponseEntity.ok(postagemRepository.save(postagem));
+			// Depois verifica se o tema informado também existe
+			if (temaRepository.existsById(postagem.getTema().getId())) {
 
-		// Comparação com SQL = UPDATE tb_postagens SET titulo = ?, texto = ? WHERE id =
-		// ?
+				// Se ambos existirem, salva a atualização e retorna 200 OK
+				return ResponseEntity.ok(postagemRepository.save(postagem));
 
-		// Se não encontrar a postagem, retorna status 404 Not Found
+				// Equivalente SQL:
+				// UPDATE tb_postagens SET titulo = ?, texto = ?, tema_id = ? WHERE id = ?;
+			}
+
+			// Se o tema não existir, retorna erro 400 Bad Request
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O Tema não existe!", null);
+		}
+
+		// Se a postagem não existir, retorna 404 Not Found
 		return ResponseEntity.notFound().build();
 	}
 
-	// ---------------------------------------------------------------------------------------------------
-	// Define que a resposta HTTP padrão deste método será 204 No Content
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-
-	// Indica que este método responde a requisições HTTP DELETE na rota /{id}
 	@DeleteMapping("/{id}")
-
-	// Método responsável por excluir uma postagem pelo id
 	public void delete(@PathVariable Long id) {
 
-		// Busca a postagem no banco de dados pelo id informado
+		// Busca a postagem pelo id antes de excluir
 		Optional<Postagem> postagem = postagemRepository.findById(id);
-		;
 
-		// Verifica se a postagem não foi encontrada
+		// Se não encontrar, retorna 404 Not Found
 		if (postagem.isEmpty())
-
-			// Se não existir, lança uma exceção que retorna 404 Not Found
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 
-		// Se a postagem existir, remove ela do banco de dados
+		// Se encontrar, exclui a postagem do banco
 		postagemRepository.deleteById(id);
 
-		// DELETE FROM tb_postagens WHERE id = ?;
+		// Equivalente SQL: DELETE FROM tb_postagens WHERE id = ?;
 	}
 }

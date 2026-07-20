@@ -4,36 +4,43 @@ import java.time.LocalDateTime;
 
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 @Entity // vai gerar uma model
-@Table(name = "tb_postagens") // é Equivalente no SQL a CREATE TABLE tb_postagens(); 
+@Table(name = "tb_postagens") // é Equivalente no SQL a CREATE TABLE tb_postagens();
 
 public class Postagem {
-	
+
 	@Id // Equivalente a PRIMARY KEY
 	@GeneratedValue(strategy = GenerationType.IDENTITY) // Equivalente a AUTO_INCREMENT
 	private Long id;
-	
+
 	@NotBlank(message = "O atributo título é obrigatório!")
 	@Size(min = 5, max = 100, message = "O atributo título deve conter no mínimo 5 e no máximo 100 caracteres!")
 	@Column(length = 100) // Configurações de coluna dentro do banco de dados
 	private String titulo;
-	
+
 	@NotBlank(message = "O atributo texto é obrigatório!")
 	@Size(min = 10, max = 1000, message = "O atributo texto deve conter no mínimo 10 e no máximo 1000 caracteres!")
 	@Column(length = 1000) // Configurações de coluna dentro do banco de dados
 	private String texto;
-	
+
 	@UpdateTimestamp // Cria e Atualiza a data/hora no momento da postagem ou edição
 	private LocalDateTime data;
+
+	@ManyToOne //cria a chave estrangeira -> 1 tema para varias postagens
+	@JsonIgnoreProperties("postagem")
+	private Tema tema;
 
 	public Long getId() {
 		return id;
@@ -67,5 +74,12 @@ public class Postagem {
 		this.data = data;
 	}
 
-	
+	public Tema getTema() {
+		return tema;
+	}
+
+	public void setTema(Tema tema) {
+		this.tema = tema;
+	}
+
 }
